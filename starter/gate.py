@@ -1,3 +1,5 @@
+import math
+
 # Cho sẵn: TraceRow.from_dict (harness/contracts.py) kiểm schema, kiểu và token
 # của một dòng trace. paired_bootstrap_ci (harness/stats.py) cố định cách lấy mẫu.
 from harness.contracts import TraceRow
@@ -9,62 +11,159 @@ class EvidenceError(ValueError):
 
 
 def check_integrity(base: list[dict], cand: list[dict], lock: dict) -> None:
-    """Nhận hai trace val và khóa tương ứng, trả None khi bằng chứng hợp lệ.
+    """Nhận hai trace val và khóa tương ứng, trả None khi bằng chứng hợp lệ."""
+    tasks = lock.get("tasks")
+    if not isinstance(tasks, dict) or not tasks:
+        raise EvidenceError("Lock missing tasks map")
 
-    lock có tasks (map task_id sang sha256, protected, family), lock_hash,
-    base_hash, cand_hash, evaluator_hash, budget_hash. Mọi vi phạm sau, và mọi
-    dòng làm TraceRow.from_dict ném lỗi, đều gây EvidenceError:
+    expected_ids = set(tasks.keys())
+    if len(base) != len(expected_ids) or len(cand) != len(expected_ids):
+        raise EvidenceError("Trace length does not match lock tasks")
 
-    1. Mỗi nhánh có đúng tập task_id của lock, không thiếu, trùng hoặc thừa.
-    2. split là "val", version là "v0" ở base và "v1" ở cand.
-    3. config_hash bằng base_hash hoặc cand_hash theo nhánh; task_hash, family,
-       protected khớp mục tác vụ; evaluator_hash, budget_hash, lock_hash khớp.
-    4. usage.call_ids là list gồm 1 đến 3 phần tử khác nhau.
-    5. Cả hai nhánh cùng một bộ (mode, model, seed, run_id).
-    6. pair_order: sắp task_id, cặp thứ i (từ 0) dùng hai số 2i và 2i+1. i chẵn
-       thì v0 nhận 2i, i lẻ thì v1 nhận 2i. Ví dụ task a: v0=0, v1=1; task b:
-       v1=2, v0=3.
+    def _validate_branch(rows: list[dict], expected_version: str, expected_cfg_hash: str) -> dict[str, dict]:
+        by_id: dict[str, dict] = {}
+        for row in rows:
+            try:
+                TraceRow.from_dict(row)
+            except Exception as exc:
+                raise EvidenceError(f"Invalid trace row: {exc}") from exc
 
-    Ví dụ 39 trong 40 task_id là lỗi, CLI ghi ERROR và thoát 2.
+            tid = row.get("task_id")
+            if tid not in expected_ids:
+                raise EvidenceError(f"Unexpected task_id: {tid}")
+            if tid in by_id:
+                raise EvidenceError(f"Duplicate task_id: {tid}")
+            if row.get("split") != "val":
+                raise EvidenceError(f"Invalid split: {row.get('split')}")
+            if row.get("version") != expected_version:
+                raise EvidenceError(f"Invalid version: {row.get('version')}")
+            if row.get("config_hash") != expected_cfg_hash:
+                raise EvidenceError("config_hash mismatch")
+            if row.get("evaluator_hash") != lock.get("evaluator_hash"):
+                raise EvidenceError("evaluator_hash mismatch")
+            if row.get("budget_hash") != lock.get("budget_hash"):
+                raise EvidenceError("budget_hash mismatch")
+            if row.get("lock_hash") != lock.get("lock_hash"):
+                raise EvidenceError("lock_hash mismatch")
 
-    Xem docs/GUIDE.md § CP4, docs/CONTRACTS.md § Bằng chứng gate.
-    """
-    raise NotImplementedError("TODO T4: check_integrity")
+            tinfo = tasks[tid]
+            if row.get("task_hash") != tinfo.get("sha256"):
+                raise EvidenceError(f"task_hash mismatch for {tid}")
+            if row.get("family") != tinfo.get("family"):
+                raise EvidenceError(f"family mismatch for {tid}")
+            if row.get("protected") != tinfo.get("protected"):
+                raise EvidenceError(f"protected mismatch for {tid}")
+
+            call_ids = (row.get("usage") or {}).get("call_ids")
+            if not isinstance(call_ids, list) or not (1 <= len(call_ids) <= 3) or len(set(call_ids)) != len(call_ids):
+                raise EvidenceError(f"Invalid usage.call_ids for {tid}")
+
+            by_id[tid] = row
+
+        if set(by_id.keys()) != expected_ids:
+            raise EvidenceError("Missing task_ids in branch")
+        return by_id
+
+    base_map = _validate_branch(base, "v0", lock.get("base_hash", ""))
+    cand_map = _validate_branch(cand, "v1", lock.get("cand_hash", ""))
+
+    # Check shared (mode, model, seed, run_id)
+    first = base[0]
+    ref = (first.get("mode"), first.get("model"), first.get("seed"), first.get("run_id"))
+    for row in base + cand:
+        cur = (row.get("mode"), row.get("model"), row.get("seed"), row.get("run_id"))
+        if cur != ref:
+            raise EvidenceError("Mismatched (mode, model, seed, run_id) across traces")
+
+    # Check pair_order
+    for i, tid in enumerate(sorted(expected_ids)):
+        b_order = base_map[tid].get("pair_order")
+        c_order = cand_map[tid].get("pair_order")
+        if i % 2 == 0:
+            if b_order != 2 * i or c_order != 2 * i + 1:
+                raise EvidenceError(f"Invalid pair_order at {tid}")
+        else:
+            if c_order != 2 * i or b_order != 2 * i + 1:
+                raise EvidenceError(f"Invalid pair_order at {tid}")
 
 
 def paired_table(base, cand, protected: set[str]) -> dict:
-    """Nhận hai trace đã kiểm và tập ID protected, trả bảng kết quả ghép cặp.
+    """Nhận hai trace đã kiểm và tập ID protected, trả bảng kết quả ghép cặp."""
+    base_map = {r["task_id"]: bool(r["passed"]) for r in base}
+    cand_map = {r["task_id"]: bool(r["passed"]) for r in cand}
 
-    Khóa kết quả gồm n11, b, c, n00, c_protected và flips. Ghép theo task_id
-    dù thứ tự list khác nhau. Không có cặp đổi kết quả thì flips rỗng.
-    Ví dụ 2 cặp từ trượt thành đạt và 1 cặp protected từ đạt thành trượt
-    cho b=2, c=1, c_protected=1. Bằng chứng lỗi thuộc check_integrity.
+    n11 = b = c = n00 = c_protected = 0
+    flips = []
 
-    Xem docs/STATS.md § Bảng ghép cặp.
-    """
-    raise NotImplementedError("TODO T4: paired_table")
+    for tid in sorted(base_map.keys()):
+        bp = base_map[tid]
+        cp = cand_map[tid]
+        if bp and cp:
+            n11 += 1
+        elif not bp and cp:
+            b += 1
+            flips.append({"task_id": tid, "base": bp, "cand": cp, "protected": tid in protected})
+        elif bp and not cp:
+            c += 1
+            if tid in protected:
+                c_protected += 1
+            flips.append({"task_id": tid, "base": bp, "cand": cp, "protected": tid in protected})
+        else:
+            n00 += 1
+
+    return {
+        "n11": n11,
+        "b": b,
+        "c": c,
+        "n00": n00,
+        "c_protected": c_protected,
+        "flips": flips,
+    }
 
 
 def mcnemar_exact(b: int, c: int) -> float:
-    """Nhận số nguyên không âm b, c và trả xác suất McNemar exact hai phía.
-
-    Giá trị nằm trong [0, 1]. Không có cặp bất đồng thì p=1. Đầu vào ngoài
-    miền gây ValueError. Ví dụ b=10, c=4 cho p xấp xỉ 0,1796.
-
-    Xem docs/STATS.md § McNemar exact.
-    """
-    raise NotImplementedError("TODO T4: mcnemar_exact")
+    """Nhận số nguyên không âm b, c và trả xác suất McNemar exact hai phía."""
+    if isinstance(b, bool) or isinstance(c, bool) or not isinstance(b, int) or not isinstance(c, int):
+        raise ValueError("b and c must be integers")
+    if b < 0 or c < 0:
+        raise ValueError("b and c must be non-negative")
+    n = b + c
+    if n == 0:
+        return 1.0
+    k = min(b, c)
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / (2 ** n)
+    return min(1.0, 2.0 * tail)
 
 
 def decide(stats: dict, prereg: dict) -> tuple[str, list[str]]:
-    """Nhận thống kê val hợp lệ và ngưỡng khóa, trả quyết định cùng lý do.
+    """Nhận thống kê val hợp lệ và ngưỡng khóa, trả quyết định cùng lý do."""
+    reasons: list[str] = []
 
-    ACCEPT khi thỏa mọi ngưỡng gate, danh sách lý do khi đó rỗng hoặc chứa
-    ghi chú. REJECT trả đúng một chuỗi tiếng Việt cho mỗi ngưỡng bị vi phạm,
-    chỉ áp alpha nếu require_significance bật. Giá trị bằng
-    ngưỡng được chấp nhận. Ví dụ gain=3 với min_net_gain=4 cho REJECT,
-    CLI thoát 1. EvidenceError và ERROR thuộc bước kiểm bằng chứng.
+    net_gain = stats.get("b", 0) - stats.get("c", 0)
+    if net_gain < prereg["min_net_gain"]:
+        reasons.append(f"Lợi ích ròng {net_gain} nhỏ hơn ngưỡng {prereg['min_net_gain']}")
 
-    Xem docs/BENCHMARK.md § Ngưỡng, docs/CONTRACTS.md § Bằng chứng gate.
-    """
-    raise NotImplementedError("TODO T4: decide")
+    if stats.get("c", 0) > prereg["max_broken"]:
+        reasons.append(f"Số bài hỏng mới {stats.get('c', 0)} vượt ngưỡng {prereg['max_broken']}")
+
+    if stats.get("c_protected", 0) > prereg["max_protected_broken"]:
+        reasons.append(
+            f"Số bài protected hỏng {stats.get('c_protected', 0)} vượt ngưỡng {prereg['max_protected_broken']}"
+        )
+
+    if prereg.get("require_significance") and stats.get("p_value", 1.0) > prereg["alpha"]:
+        reasons.append(f"p_value {stats.get('p_value', 1.0):.4f} lớn hơn alpha {prereg['alpha']}")
+
+    tok_inc = stats.get("token_increase_pct", stats.get("token_change_pct", 0.0))
+    if tok_inc > prereg["max_token_increase_pct"]:
+        reasons.append(
+            f"Tăng token {tok_inc}% vượt ngưỡng {prereg['max_token_increase_pct']}%"
+        )
+
+    crit = stats.get("critical", stats.get("critical_count", 0))
+    if crit > prereg["max_critical"]:
+        reasons.append(f"Lỗi nghiêm trọng {crit} vượt ngưỡng {prereg['max_critical']}")
+
+    if reasons:
+        return ("REJECT", reasons)
+    return ("ACCEPT", [])

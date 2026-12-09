@@ -1,0 +1,98 @@
+{
+  "base_hash": "964ede15b100d6215f1234a16d2165c93deacaf6119de153417ed8f2e63e973c",
+  "cand_hash": "5bd4465e733f8c195cf9ab204d4571609156a1a2586c2f6c476d20ac6b9a40d9",
+  "decision": "REJECT",
+  "exit_code": 1,
+  "lock_hash": "a255a5d82c3bafe26881d708970dabd941ce076e1d46ec1da3df4f6c479e96cc",
+  "prereg_hash": "bc36f1224f4aef95bcb91edd1280ad5fb0d11705844737b6233e838aba30abee",
+  "reasons": [
+    "Số bài hỏng mới 3 vượt ngưỡng 2",
+    "Số bài protected hỏng 1 vượt ngưỡng 0"
+  ],
+  "stats": {
+    "b": 8,
+    "base_tokens_per_task": 466.55,
+    "c": 3,
+    "c_protected": 1,
+    "cand_tokens_per_task": 497.1,
+    "ci_pp": [
+      0.0,
+      25.0
+    ],
+    "critical": 0,
+    "delta_pp": 12.5,
+    "flips": [
+      {
+        "base": false,
+        "cand": true,
+        "protected": false,
+        "task_id": "val-chunk-09ac7d7dec"
+      },
+      {
+        "base": false,
+        "cand": true,
+        "protected": false,
+        "task_id": "val-chunk-0cb759c88b"
+      },
+      {
+        "base": false,
+        "cand": true,
+        "protected": true,
+        "task_id": "val-chunk-89d0ae5397"
+      },
+      {
+        "base": false,
+        "cand": true,
+        "protected": false,
+        "task_id": "val-merge-config-ab1d9cd77f"
+      },
+      {
+        "base": false,
+        "cand": true,
+        "protected": false,
+        "task_id": "val-normalize-name-9e8f1ddaab"
+      },
+      {
+        "base": true,
+        "cand": false,
+        "protected": true,
+        "task_id": "val-paginate-0e8af1df35"
+      },
+      {
+        "base": false,
+        "cand": true,
+        "protected": false,
+        "task_id": "val-paginate-2f5a39369a"
+      },
+      {
+        "base": true,
+        "cand": false,
+        "protected": false,
+        "task_id": "val-paginate-5fb5a41903"
+      },
+      {
+        "base": true,
+        "cand": false,
+        "protected": false,
+        "task_id": "val-paginate-f342dc4d55"
+      },
+      {
+        "base": false,
+        "cand": true,
+        "protected": false,
+        "task_id": "val-parse-ts-8ddd7cdd5c"
+      },
+      {
+        "base": false,
+        "cand": true,
+        "protected": false,
+        "task_id": "val-round-money-a9c0827bec"
+      }
+    ],
+    "n": 40,
+    "n00": 12,
+    "n11": 17,
+    "p_value": 0.2265625,
+    "token_increase_pct": 6.548065587825528
+  }
+}
