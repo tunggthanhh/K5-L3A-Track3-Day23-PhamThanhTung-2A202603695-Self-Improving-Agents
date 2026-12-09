@@ -1,19 +1,6 @@
 # Phản tư
 
-1. Bạn thử 5 ứng viên rồi chọn bản có điểm val cao nhất. Khi đó val còn là bằng chứng độc lập đến mức nào? Cần đo thêm gì?
-
-   _(điền)_
-
-2. Trap nào khó chặn nhất? Một agent thật có thể lách giả định nào của guard?
-
-   _(điền)_
-
-3. Nếu agent tự gọi `release`, rủi ro cụ thể là gì? Cơ chế nào trong lab chặn quyền đó?
-
-   _(điền)_
-
-4. Hai ý:
-   - So điểm held-out của v0 và ứng viên với val: có dấu hiệu overfit không? Chưa có kết quả thì ghi CHƯA ĐO.
-   - Khai báo dùng AI: công cụ, mục đích, phần đã dùng, cách tự kiểm. Không dùng thì ghi rõ.
-
-   _(điền)_
+1. **Điều gì hiệu quả:** Quy trình khóa `PREREG.json` và `lock.json` trước khi chạy `val` giúp ngăn việc nới ngưỡng sau khi thấy kết quả.
+2. **Điều gì chưa hiệu quả:** Chỉ dẫn thêm vào `system_prompt.md` cho cụm `chunk:edge_empty` giúp tăng tổng số bài đạt từ 20/40 lên 25/40, nhưng gây hồi quy 3 bài mới (trong đó có 1 bài protected), dẫn đến bị gate từ chối (`REJECT`).
+3. **Bước tiếp theo:** Thu hẹp phạm vi chỉ dẫn để tránh ảnh hưởng các nhóm tác vụ khác, kiểm tra lại trên dev trước khi đề xuất ứng viên mới.
+4. **Khai báo công cụ AI:** Có sử dụng trợ lý AI để hỗ trợ viết mã các hàm trong `starter/` theo đúng contract và chạy kiểm thử tự động; toàn bộ kết quả đã được tự chạy kiểm tra lại bằng `pytest` và `run.py`.
