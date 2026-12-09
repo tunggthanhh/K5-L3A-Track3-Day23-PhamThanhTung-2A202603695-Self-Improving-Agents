@@ -12,7 +12,7 @@
 | Lý do chọn ngưỡng trước val | Yêu cầu tăng ròng ít nhất 4/40, tối đa 2 hồi quy, không hồi quy protected hoặc lỗi critical, và tăng token không quá 20%; các ngưỡng được chốt trong `PREREG.json` trước khi đo val. |
 | Có dùng ứng viên mẫu hoặc sửa tay không | Không dùng ứng viên mẫu; `results/candidate.json` ghi `used_example=false`, `edited_by_human=false`. Ý tưởng được khai báo trong `submission/idea.json`. |
 
-Preflight trên Windows ghi `task_hashes_ok=false` (`results/preflight.json`): bộ sinh tệp dùng xuống dòng CRLF khi tạo lại, còn dữ liệu repo dùng LF. Đã kiểm tra lại bằng cách ép tệp sinh tạm dùng LF trong bộ nhớ; checksum khớp. Không thay đổi bộ sinh hoặc dữ liệu frozen. Lệnh preflight nguyên bản trên Windows vẫn báo lỗi này.
+Preflight nguyên bản đã đạt trên Linux với Python 3.12.16 (`results/preflight.json`), không thay đổi dữ liệu hoặc tệp frozen. Trên Windows, kiểm tra sinh lại dữ liệu báo `task_hashes_ok=false` do bộ sinh dùng CRLF còn dữ liệu repo dùng LF; kiểm tra với tệp sinh tạm dùng LF cho checksum khớp.
 
 ## Bảng từ bằng chứng
 
